@@ -1,3 +1,4 @@
+import asyncio
 import json
 import uuid
 from collections.abc import AsyncIterator
@@ -313,7 +314,7 @@ async def test_transient_errors_retry_via_ttl_and_route_to_dlq(
     rmq_conn = await connect_rabbitmq(rabbitmq_url)
     try:
         channel = await rmq_conn.channel(publisher_confirms=True)
-        topology = await setup_rabbitmq_topology(channel, retry_delays_ms=(150,))
+        topology = await setup_rabbitmq_topology(channel, retry_delays_ms=(100, 200, 400))
         await topology.payment_queue.purge()
         await topology.payment_dlq.purge()
 
@@ -324,7 +325,7 @@ async def test_transient_errors_retry_via_ttl_and_route_to_dlq(
         payload = {"booking_id": str(bid), "payment_id": str(pid)}
 
         async with session_maker() as session:
-            # First attempt fails transiently -> scheduled on payment.retry.1 (150ms TTL)
+            # First attempt fails transiently -> scheduled on payment.retry.1 (100ms TTL)
             outcome1 = await handle_payment_message(
                 session,
                 None,
@@ -338,8 +339,15 @@ async def test_transient_errors_retry_via_ttl_and_route_to_dlq(
             )
             assert outcome1 == "retried"
 
-        # Wait for TTL expiry to dead-letter back into payment.requested.q
-        retried_msg = await topology.payment_queue.get(timeout=5)
+        # Poll until 100ms TTL expires and message dead-letters back to payment.requested.q
+        retried_msg = None
+        for _ in range(50):
+            retried_msg = await topology.payment_queue.get(fail=False)
+            if retried_msg is not None:
+                break
+            await asyncio.sleep(0.05)
+        assert retried_msg is not None
+
         async with session_maker() as session:
             outcome2 = await handle_payment_message(
                 session,
@@ -355,7 +363,12 @@ async def test_transient_errors_retry_via_ttl_and_route_to_dlq(
             assert outcome2 == "dlq"
         await retried_msg.ack()
 
-        dlq_msg = await topology.payment_dlq.get(timeout=5)
+        dlq_msg = None
+        for _ in range(30):
+            dlq_msg = await topology.payment_dlq.get(fail=False)
+            if dlq_msg is not None:
+                break
+            await asyncio.sleep(0.05)
         assert dlq_msg is not None
         await dlq_msg.ack()
     finally:
