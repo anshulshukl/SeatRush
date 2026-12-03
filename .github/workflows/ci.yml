@@ -57,8 +57,12 @@ jobs:
         run: pytest tests/integration/test_redis_holds_integration.py -v --timeout=45 --timeout-method=thread
       - name: Run rate limit integration tests
         run: pytest tests/integration/test_rate_limit_integration.py -v --timeout=45 --timeout-method=thread
-      - name: Run async payment pipeline integration tests
-        run: pytest tests/integration/test_async_payment_pipeline.py -v --timeout=120 --timeout-method=thread
+      - name: Run async payment late-refund integration test
+        run: pytest tests/integration/test_async_payment_pipeline.py -k test_late_payment -v --timeout=45 --timeout-method=thread
+      - name: Run async payment E2E outbox + notification test
+        run: pytest tests/integration/test_async_payment_pipeline.py -k test_end_to_end -v --timeout=90 --timeout-method=thread
+      - name: Run async payment retry + DLQ integration test
+        run: pytest tests/integration/test_async_payment_pipeline.py -k test_transient_errors -v --timeout=90 --timeout-method=thread
 
   smoke-load-test:
     runs-on: ubuntu-latest
