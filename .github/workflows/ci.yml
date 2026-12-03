@@ -58,11 +58,26 @@ jobs:
       - name: Run rate limit integration tests
         run: pytest tests/integration/test_rate_limit_integration.py -v --timeout=45 --timeout-method=thread
       - name: Run async payment late-refund integration test
-        run: pytest tests/integration/test_async_payment_pipeline.py -k test_late_payment -v --timeout=45 --timeout-method=thread
+        run: |
+          set -o pipefail
+          pytest tests/integration/test_async_payment_pipeline.py -k test_late_payment -v --tb=short --timeout=45 --timeout-method=thread 2>&1 | tee /tmp/pytest_out.txt || {
+            echo "::error::$(tail -n 25 /tmp/pytest_out.txt | tr '\n' ' ')"
+            exit 1
+          }
       - name: Run async payment E2E outbox + notification test
-        run: pytest tests/integration/test_async_payment_pipeline.py -k test_end_to_end -v --timeout=90 --timeout-method=thread
+        run: |
+          set -o pipefail
+          pytest tests/integration/test_async_payment_pipeline.py -k test_end_to_end -v --tb=short --timeout=90 --timeout-method=thread 2>&1 | tee /tmp/pytest_out.txt || {
+            echo "::error::$(tail -n 25 /tmp/pytest_out.txt | tr '\n' ' ')"
+            exit 1
+          }
       - name: Run async payment retry + DLQ integration test
-        run: pytest tests/integration/test_async_payment_pipeline.py -k test_transient_errors -v --timeout=90 --timeout-method=thread
+        run: |
+          set -o pipefail
+          pytest tests/integration/test_async_payment_pipeline.py -k test_transient_errors -v --tb=short --timeout=90 --timeout-method=thread 2>&1 | tee /tmp/pytest_out.txt || {
+            echo "::error::$(tail -n 25 /tmp/pytest_out.txt | tr '\n' ' ')"
+            exit 1
+          }
 
   smoke-load-test:
     runs-on: ubuntu-latest
