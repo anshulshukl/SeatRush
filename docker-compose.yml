@@ -1,0 +1,143 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-seatrush}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-seatrush}
+      POSTGRES_DB: ${POSTGRES_DB:-seatrush}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-seatrush} -d ${POSTGRES_DB:-seatrush}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    command: ["redis-server", "--appendonly", "yes"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-seatrush}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASS:-seatrush}
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build: .
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-seatrush}:${POSTGRES_PASSWORD:-seatrush}@postgres:5432/${POSTGRES_DB:-seatrush}
+      REDIS_URL: redis://redis:6379/0
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-seatrush}:${RABBITMQ_PASS:-seatrush}@rabbitmq:5672/
+      BOOKING_STRATEGY: ${BOOKING_STRATEGY:-naive}
+      NAIVE_RACE_DELAY_MS: ${NAIVE_RACE_DELAY_MS:-25}
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:8000/health || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+    command: >
+      sh -c "alembic upgrade head && python -m scripts.seed && uvicorn app.main:app --host 0.0.0.0 --port 8000"
+
+  hold-sweeper:
+    build: .
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-seatrush}:${POSTGRES_PASSWORD:-seatrush}@postgres:5432/${POSTGRES_DB:-seatrush}
+      REDIS_URL: redis://redis:6379/0
+      HOLD_SWEEP_INTERVAL_SECONDS: ${HOLD_SWEEP_INTERVAL_SECONDS:-5}
+    depends_on:
+      api:
+        condition: service_healthy
+    command: ["python", "-m", "app.workers.hold_sweeper"]
+
+  outbox-relay:
+    build: .
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-seatrush}:${POSTGRES_PASSWORD:-seatrush}@postgres:5432/${POSTGRES_DB:-seatrush}
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-seatrush}:${RABBITMQ_PASS:-seatrush}@rabbitmq:5672/
+    depends_on:
+      api:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    command: ["python", "-m", "app.workers.outbox_relay"]
+
+  payment-worker:
+    build: .
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-seatrush}:${POSTGRES_PASSWORD:-seatrush}@postgres:5432/${POSTGRES_DB:-seatrush}
+      REDIS_URL: redis://redis:6379/0
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-seatrush}:${RABBITMQ_PASS:-seatrush}@rabbitmq:5672/
+      PAYMENT_FAILURE_RATE: ${PAYMENT_FAILURE_RATE:-0.05}
+      PAYMENT_LATE_WEBHOOK_RATE: ${PAYMENT_LATE_WEBHOOK_RATE:-0.02}
+    depends_on:
+      api:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    command: ["python", "-m", "app.workers.payment_worker"]
+
+  notification-worker:
+    build: .
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-seatrush}:${POSTGRES_PASSWORD:-seatrush}@postgres:5432/${POSTGRES_DB:-seatrush}
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-seatrush}:${RABBITMQ_PASS:-seatrush}@rabbitmq:5672/
+    depends_on:
+      api:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    command: ["python", "-m", "app.workers.notification_worker"]
+
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./infra/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    depends_on:
+      - api
+
+  grafana:
+    image: grafana/grafana:11.3.0
+    ports:
+      - "3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin}
+    volumes:
+      - ./infra/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./infra/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      - prometheus
+
+volumes:
+  pgdata:

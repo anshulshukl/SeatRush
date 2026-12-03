@@ -1,0 +1,105 @@
+{
+  "title": "SeatRush — High-Concurrency Booking Observability",
+  "uid": "seatrush-overview",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "5s",
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "HTTP Request Rate by Route & Status",
+      "gridPos": {"x": 0, "y": 0, "w": 12, "h": 8},
+      "targets": [
+        {
+          "expr": "sum by (route, status_code) (rate(seatrush_http_requests_total[1m]))",
+          "legendFormat": "{{route}} ({{status_code}})"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "HTTP Latency p50 / p95 / p99 (s)",
+      "gridPos": {"x": 12, "y": 0, "w": 12, "h": 8},
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.50, sum by (le) (rate(seatrush_http_request_duration_seconds_bucket[1m])))",
+          "legendFormat": "p50"
+        },
+        {
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(seatrush_http_request_duration_seconds_bucket[1m])))",
+          "legendFormat": "p95"
+        },
+        {
+          "expr": "histogram_quantile(0.99, sum by (le) (rate(seatrush_http_request_duration_seconds_bucket[1m])))",
+          "legendFormat": "p99"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Seat Hold Outcomes / sec",
+      "gridPos": {"x": 0, "y": 8, "w": 12, "h": 8},
+      "targets": [
+        {
+          "expr": "sum by (outcome) (rate(seatrush_holds_total[1m]))",
+          "legendFormat": "{{outcome}}"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Booking Outcomes / sec",
+      "gridPos": {"x": 12, "y": 8, "w": 12, "h": 8},
+      "targets": [
+        {
+          "expr": "sum by (strategy, outcome) (rate(seatrush_bookings_total[1m]))",
+          "legendFormat": "{{strategy}}: {{outcome}}"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Outbox Pending & RabbitMQ Queue Depth",
+      "gridPos": {"x": 0, "y": 16, "w": 12, "h": 8},
+      "targets": [
+        {
+          "expr": "seatrush_outbox_pending",
+          "legendFormat": "outbox_pending"
+        },
+        {
+          "expr": "seatrush_rabbitmq_queue_depth",
+          "legendFormat": "{{queue}}"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Rate Limit 429s, Load Shed 503s, Retries & DLQ",
+      "gridPos": {"x": 12, "y": 16, "w": 12, "h": 8},
+      "targets": [
+        {
+          "expr": "sum by (tier, scope) (rate(seatrush_rate_limit_rejections_total[1m]))",
+          "legendFormat": "429 {{tier}}/{{scope}}"
+        },
+        {
+          "expr": "rate(seatrush_load_shed_total[1m])",
+          "legendFormat": "503 load_shed"
+        },
+        {
+          "expr": "sum by (worker) (rate(seatrush_worker_retries_total[1m]))",
+          "legendFormat": "retry {{worker}}"
+        },
+        {
+          "expr": "sum by (worker) (seatrush_dlq_messages_total)",
+          "legendFormat": "dlq {{worker}}"
+        }
+      ]
+    }
+  ]
+}

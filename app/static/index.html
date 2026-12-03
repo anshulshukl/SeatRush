@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SeatRush — High-Concurrency Ticket Booking Console</title>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --panel: #131a2e;
+      --panel-2: #19223c;
+      --border: #263358;
+      --text: #e6ecff;
+      --muted: #92a0c6;
+      --avail: #10b981;
+      --held: #f59e0b;
+      --booked: #ef4444;
+      --accent: #6366f1;
+      --accent-hover: #4f46e5;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+    header {
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand h1 { font-size: 1.2rem; margin: 0; letter-spacing: -0.02em; }
+    .badge {
+      font-size: 0.75rem;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .badge.ok { color: #34d399; border-color: #065f46; background: rgba(16,185,129,0.1); }
+    .badge.warn { color: #fbbf24; border-color: #78350f; background: rgba(245,158,11,0.12); }
+    .links { display: flex; flex-wrap: wrap; gap: 8px; }
+    .links a {
+      color: var(--text);
+      text-decoration: none;
+      font-size: 0.82rem;
+      padding: 6px 10px;
+      border-radius: 6px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+    }
+    .links a:hover { border-color: var(--accent); }
+    main {
+      max-width: 1240px;
+      margin: 20px auto;
+      padding: 0 20px;
+      display: grid;
+      grid-template-columns: 1.55fr 1fr;
+      gap: 18px;
+    }
+    @media (max-width: 960px) { main { grid-template-columns: 1fr; } }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+      margin-bottom: 18px;
+    }
+    .card h2 { font-size: 1rem; margin: 0 0 12px; }
+    .controls {
+      display: grid;
+      grid-template-columns: 1fr 1fr auto;
+      gap: 10px;
+      align-items: end;
+      margin-bottom: 14px;
+    }
+    @media (max-width: 640px) { .controls { grid-template-columns: 1fr; } }
+    label { display: block; font-size: 0.76rem; color: var(--muted); margin-bottom: 4px; }
+    select, input {
+      width: 100%;
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      font-size: 0.88rem;
+    }
+    button {
+      padding: 9px 14px;
+      border-radius: 8px;
+      border: none;
+      background: var(--accent);
+      color: #fff;
+      font-weight: 600;
+      font-size: 0.85rem;
+      cursor: pointer;
+    }
+    button:hover:not(:disabled) { background: var(--accent-hover); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    button.secondary { background: var(--panel-2); border: 1px solid var(--border); }
+    button.danger { background: #dc2626; }
+    .legend { display: flex; gap: 14px; font-size: 0.8rem; color: var(--muted); margin-bottom: 12px; }
+    .dot { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; }
+    .seat-grid {
+      display: grid;
+      grid-template-columns: repeat(10, minmax(0, 1fr));
+      gap: 7px;
+    }
+    @media (max-width: 640px) { .seat-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+    .seat {
+      padding: 8px 4px;
+      border-radius: 7px;
+      border: 1px solid transparent;
+      text-align: center;
+      font-size: 0.75rem;
+      font-weight: 600;
+      cursor: pointer;
+      user-select: none;
+      transition: transform 0.08s ease;
+    }
+    .seat:hover { transform: translateY(-1px); }
+    .seat.AVAILABLE { background: rgba(16,185,129,0.16); border-color: rgba(16,185,129,0.5); color: #6ee7b7; }
+    .seat.HELD { background: rgba(245,158,11,0.16); border-color: rgba(245,158,11,0.55); color: #fcd34d; }
+    .seat.BOOKED { background: rgba(239,68,68,0.16); border-color: rgba(239,68,68,0.45); color: #fca5a5; cursor: not-allowed; }
+    .seat.selected { outline: 2px solid #fff; }
+    .banner {
+      padding: 10px 14px;
+      border-radius: 8px;
+      font-size: 0.84rem;
+      margin-bottom: 14px;
+      border: 1px solid #78350f;
+      background: rgba(245,158,11,0.12);
+      color: #fde68a;
+      display: none;
+    }
+    .kv {
+      display: grid;
+      grid-template-columns: 120px 1fr;
+      gap: 6px 10px;
+      font-size: 0.83rem;
+      margin-bottom: 12px;
+    }
+    .kv span:nth-child(odd) { color: var(--muted); }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; word-break: break-all; }
+    .btn-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    .log-list {
+      max-height: 360px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .log-item {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 0.78rem;
+    }
+    .log-head { display: flex; justify-content: space-between; margin-bottom: 4px; font-weight: 600; }
+    .status-2xx { color: #34d399; }
+    .status-4xx { color: #fbbf24; }
+    .status-5xx { color: #f87171; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <h1>SeatRush</h1>
+      <span id="healthBadge" class="badge">Checking API...</span>
+      <span id="strategyBadge" class="badge">strategy: -</span>
+      <span id="dbBadge" class="badge">DB: checking</span>
+    </div>
+    <div class="links">
+      <a href="/docs" target="_blank">Swagger UI (/docs)</a>
+      <a href="/redoc" target="_blank">ReDoc</a>
+      <a href="/metrics" target="_blank">Prometheus (/metrics)</a>
+      <a href="http://localhost:3000" target="_blank">Grafana (:3000)</a>
+      <a href="http://localhost:15672" target="_blank">RabbitMQ (:15672)</a>
+    </div>
+  </header>
+
+  <main>
+    <section>
+      <div id="offlineBanner" class="banner"></div>
+
+      <div class="card">
+        <h2>1. Browse Events &amp; Live Seat Map</h2>
+        <div class="controls">
+          <div>
+            <label for="userSelect">Acting User</label>
+            <select id="userSelect"></select>
+          </div>
+          <div>
+            <label for="eventSelect">Event</label>
+            <select id="eventSelect"></select>
+          </div>
+          <button id="refreshBtn" class="secondary" type="button">Refresh Seats</button>
+        </div>
+
+        <div class="legend">
+          <span><i class="dot" style="background: var(--avail)"></i>AVAILABLE (<span id="countAvail">0</span>)</span>
+          <span><i class="dot" style="background: var(--held)"></i>HELD (<span id="countHeld">0</span>)</span>
+          <span><i class="dot" style="background: var(--booked)"></i>BOOKED (<span id="countBooked">0</span>)</span>
+        </div>
+
+        <div id="seatGrid" class="seat-grid"></div>
+      </div>
+
+      <div class="card">
+        <h2>2. Request &amp; Invariant Trace Log</h2>
+        <div id="traceLog" class="log-list"></div>
+      </div>
+    </section>
+
+    <aside>
+      <div class="card">
+        <h2>3. Hold &amp; Fencing Token</h2>
+        <div class="kv">
+          <span>Selected Seat</span><span id="selSeatLabel" class="mono">-</span>
+          <span>Seat Price</span><span id="selSeatPrice">-</span>
+          <span>Hold ID</span><span id="holdIdVal" class="mono">-</span>
+          <span>Fencing Token</span><span id="fenceVal" class="mono">-</span>
+          <span>Lock Backend</span><span id="backendVal" class="mono">-</span>
+          <span>Expires At</span><span id="expiresVal" class="mono">-</span>
+        </div>
+        <div class="btn-row">
+          <button id="holdBtn" type="button" disabled>Hold Seat (5m TTL)</button>
+          <button id="releaseBtn" class="danger" type="button" disabled>Release Hold</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>4. Idempotent Checkout &amp; Async Payment</h2>
+        <div style="margin-bottom: 10px;">
+          <label for="idemInput">Idempotency-Key Header</label>
+          <input id="idemInput" class="mono" type="text" placeholder="auto-generated UUID" />
+        </div>
+        <div class="kv">
+          <span>Booking ID</span><span id="bookingIdVal" class="mono">-</span>
+          <span>Booking Status</span><span id="bookingStatusVal" class="mono">-</span>
+          <span>Payment Status</span><span id="paymentStatusVal" class="mono">-</span>
+          <span>Refund Reason</span><span id="refundReasonVal" class="mono">-</span>
+        </div>
+        <div class="btn-row">
+          <button id="bookBtn" type="button" disabled>Book &amp; Pay</button>
+          <button id="replayBtn" class="secondary" type="button" disabled>Retry Same Key</button>
+          <button id="pollBtn" class="secondary" type="button" disabled>Poll Status</button>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <script>
+    const state = {
+      users: [],
+      events: [],
+      seats: [],
+      selectedSeat: null,
+      activeHold: null,
+      activeBooking: null,
+    };
+
+    const el = (id) => document.getElementById(id);
+
+    function logTrace(method, path, status, headers, body) {
+      const cls = status >= 500 ? "status-5xx" : status >= 400 ? "status-4xx" : "status-2xx";
+      const reqId = headers.get("x-request-id") || "-";
+      const cache = headers.get("x-cache") || "-";
+      const replayed = headers.get("x-idempotency-replayed") || "false";
+      const item = document.createElement("div");
+      item.className = "log-item";
+      item.innerHTML = `
+        <div class="log-head">
+          <span>${method} ${path}</span>
+          <span class="${cls}">HTTP ${status}</span>
+        </div>
+        <div class="mono" style="color: var(--muted)">
+          req_id=${reqId} | cache=${cache} | replayed=${replayed}
+        </div>
+        <div class="mono" style="margin-top:4px">${typeof body === "string" ? body : JSON.stringify(body)}</div>
+      `;
+      el("traceLog").prepend(item);
+    }
+
+    async function apiFetch(method, path, payload = null, extraHeaders = {}) {
+      const headers = { ...extraHeaders };
+      if (payload !== null) headers["Content-Type"] = "application/json";
+      const res = await fetch(path, {
+        method,
+        headers,
+        body: payload !== null ? JSON.stringify(payload) : undefined,
+      });
+      let body;
+      const text = await res.text();
+      try { body = JSON.parse(text); } catch { body = text; }
+      logTrace(method, path, res.status, res.headers, body);
+      return { res, body };
+    }
+
+    function renderSeats() {
+      const grid = el("seatGrid");
+      grid.innerHTML = "";
+      let avail = 0, held = 0, booked = 0;
+      for (const s of state.seats) {
+        if (s.status === "AVAILABLE") avail++;
+        else if (s.status === "HELD") held++;
+        else booked++;
+        const btn = document.createElement("div");
+        btn.className = `seat ${s.status}` + (state.selectedSeat?.id === s.id ? " selected" : "");
+        btn.textContent = `${s.row_label}${s.seat_number}`;
+        btn.title = `${s.section} ${s.row_label}${s.seat_number} — $${(s.price_cents / 100).toFixed(2)} (${s.status})`;
+        btn.onclick = () => {
+          state.selectedSeat = s;
+          el("selSeatLabel").textContent = `${s.section} ${s.row_label}${s.seat_number} (${s.status})`;
+          el("selSeatPrice").textContent = `$${(s.price_cents / 100).toFixed(2)}`;
+          el("holdBtn").disabled = s.status !== "AVAILABLE";
+          renderSeats();
+        };
+        grid.appendChild(btn);
+      }
+      el("countAvail").textContent = avail;
+      el("countHeld").textContent = held;
+      el("countBooked").textContent = booked;
+    }
+
+    async function loadSeats() {
+      const eventId = el("eventSelect").value;
+      if (!eventId) return;
+      const { res, body } = await apiFetch("GET", `/events/${eventId}/seats`);
+      if (res.ok) {
+        state.seats = body;
+        renderSeats();
+      }
+    }
+
+    async function boot() {
+      try {
+        const h = await apiFetch("GET", "/health");
+        if (h.res.ok) {
+          el("healthBadge").textContent = "API Online";
+          el("healthBadge").className = "badge ok";
+          el("strategyBadge").textContent = `strategy: ${h.body.strategy}`;
+        }
+
+        const [uRes, eRes] = await Promise.all([
+          apiFetch("GET", "/users?limit=25"),
+          apiFetch("GET", "/events"),
+        ]);
+
+        if (!uRes.res.ok || !eRes.res.ok) {
+          el("dbBadge").textContent = "DB: offline";
+          el("dbBadge").className = "badge warn";
+          el("offlineBanner").style.display = "block";
+          el("offlineBanner").innerHTML =
+            "PostgreSQL / Redis / RabbitMQ are not running on this host yet. Start the full stack with <code>docker compose up -d --build</code> to enable live seat holds and bookings.";
+          return;
+        }
+
+        el("dbBadge").textContent = "DB: connected";
+        el("dbBadge").className = "badge ok";
+        state.users = uRes.body;
+        state.events = eRes.body;
+
+        el("userSelect").innerHTML = state.users
+          .map((u) => `<option value="${u.id}">${u.name} (${u.email})</option>`)
+          .join("");
+        el("eventSelect").innerHTML = state.events
+          .map((e) => `<option value="${e.id}">${e.title} [${e.category}]</option>`)
+          .join("");
+
+        await loadSeats();
+      } catch (err) {
+        el("offlineBanner").style.display = "block";
+        el("offlineBanner").textContent = `Startup check error: ${err}`;
+      }
+    }
+
+    el("eventSelect").onchange = loadSeats;
+    el("refreshBtn").onclick = loadSeats;
+
+    el("holdBtn").onclick = async () => {
+      if (!state.selectedSeat) return;
+      const userId = el("userSelect").value;
+      const eventId = el("eventSelect").value;
+      const { res, body } = await apiFetch(
+        "POST",
+        `/events/${eventId}/seats/${state.selectedSeat.id}/hold`,
+        { user_id: userId, ttl_seconds: 300 }
+      );
+      if (res.ok) {
+        state.activeHold = body;
+        el("holdIdVal").textContent = body.id;
+        el("fenceVal").textContent = body.fencing_token;
+        el("backendVal").textContent = body.lock_backend;
+        el("expiresVal").textContent = body.expires_at;
+        el("idemInput").value = crypto.randomUUID();
+        el("releaseBtn").disabled = false;
+        el("bookBtn").disabled = false;
+        await loadSeats();
+      }
+    };
+
+    el("releaseBtn").onclick = async () => {
+      if (!state.activeHold) return;
+      const userId = el("userSelect").value;
+      const { res } = await apiFetch("DELETE", `/holds/${state.activeHold.id}?user_id=${userId}`);
+      if (res.ok) {
+        state.activeHold = null;
+        el("holdIdVal").textContent = "-";
+        el("fenceVal").textContent = "-";
+        el("backendVal").textContent = "-";
+        el("expiresVal").textContent = "-";
+        el("releaseBtn").disabled = true;
+        el("bookBtn").disabled = true;
+        await loadSeats();
+      }
+    };
+
+    async function submitBooking(key) {
+      const userId = el("userSelect").value;
+      const eventId = el("eventSelect").value;
+      const payload = {
+        user_id: userId,
+        event_id: eventId,
+        seat_id: state.activeHold.seat_id,
+        hold_id: state.activeHold.id,
+        fencing_token: state.activeHold.fencing_token,
+      };
+      const { res, body } = await apiFetch("POST", "/bookings", payload, { "Idempotency-Key": key });
+      if (res.ok) {
+        state.activeBooking = body;
+        el("bookingIdVal").textContent = body.id;
+        el("bookingStatusVal").textContent = body.status;
+        el("replayBtn").disabled = false;
+        el("pollBtn").disabled = false;
+        await pollBooking();
+        await loadSeats();
+      }
+    }
+
+    async function pollBooking() {
+      if (!state.activeBooking) return;
+      const { res, body } = await apiFetch("GET", `/bookings/${state.activeBooking.id}`);
+      if (res.ok) {
+        el("bookingStatusVal").textContent = body.status;
+        el("paymentStatusVal").textContent = body.payment_status || "-";
+        el("refundReasonVal").textContent = body.refund_reason || "-";
+      }
+    }
+
+    el("bookBtn").onclick = async () => {
+      const key = el("idemInput").value.trim() || crypto.randomUUID();
+      el("idemInput").value = key;
+      await submitBooking(key);
+    };
+    el("replayBtn").onclick = async () => {
+      const key = el("idemInput").value.trim();
+      if (key) await submitBooking(key);
+    };
+    el("pollBtn").onclick = pollBooking;
+
+    boot();
+  </script>
+</body>
+</html>

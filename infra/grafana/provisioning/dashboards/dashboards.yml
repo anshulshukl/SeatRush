@@ -1,0 +1,11 @@
+apiVersion: 1
+
+providers:
+  - name: seatrush
+    orgId: 1
+    folder: SeatRush
+    type: file
+    disableDeletion: false
+    editable: true
+    options:
+      path: /var/lib/grafana/dashboards
