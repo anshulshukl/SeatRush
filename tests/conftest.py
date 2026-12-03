@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import (
 from testcontainers.community.postgres import PostgresContainer
 from testcontainers.community.redis import RedisContainer
 from testcontainers.core.container import DockerContainer
-from testcontainers.core.waiting_utils import wait_for_logs
+from testcontainers.core.wait_strategies import ExecWaitStrategy
 
 from alembic import command
 from app.core.config import settings
@@ -98,7 +98,9 @@ def rabbitmq_url() -> Iterator[str]:
         .with_exposed_ports(5672)
     )
     with container as rmq:
-        wait_for_logs(rmq, "Server startup complete", timeout=60)
+        ExecWaitStrategy(["rabbitmq-diagnostics", "-q", "ping"]).with_startup_timeout(
+            60
+        ).wait_until_ready(rmq)
         host = rmq.get_container_host_ip()
         port = rmq.get_exposed_port(5672)
         yield f"amqp://seatrush:seatrush@{host}:{port}/"
