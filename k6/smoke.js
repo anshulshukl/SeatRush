@@ -1,12 +1,13 @@
 import http from "k6/http";
 import { check } from "k6";
-import { BASE_URL, randomItem, setupSeedData, vuIpHeader } from "./common.js";
+import { BASE_URL, randomItem, recordOutcome, setupSeedData, vuIpHeader } from "./common.js";
 
 export const options = {
   vus: 5,
   duration: "10s",
   thresholds: {
     http_req_failed: ["rate<0.05"],
+    seatrush_server_error_rate: ["rate==0"],
   },
 };
 
@@ -22,6 +23,7 @@ export default function (data) {
   const seat = randomItem(data.eventSeats[ev.id]);
 
   const evRes = http.get(`${BASE_URL}/events`, { headers });
+  recordOutcome(evRes);
   check(evRes, { "smoke events 200": (r) => r.status === 200 });
 
   const holdRes = http.post(
@@ -29,6 +31,7 @@ export default function (data) {
     JSON.stringify({ user_id: user.id, ttl_seconds: 60 }),
     { headers }
   );
+  recordOutcome(holdRes);
   check(holdRes, {
     "smoke hold expected": (r) => [201, 409, 429].includes(r.status),
   });
@@ -46,6 +49,7 @@ export default function (data) {
       }),
       { headers: { ...headers, "Idempotency-Key": `smoke-${hold.id}` } }
     );
+    recordOutcome(bookRes);
     check(bookRes, {
       "smoke book expected": (r) => [201, 409, 429].includes(r.status),
     });

@@ -77,7 +77,13 @@ class _FakeSession:
     def expire_all(self) -> None:
         return None
 
+    async def flush(self) -> None:
+        for obj in self.added:
+            if isinstance(obj, Booking) and getattr(obj, "created_at", None) is None:
+                obj.created_at = datetime.now(UTC)
+
     async def commit(self) -> None:
+        await self.flush()
         self.commit_count += 1
 
     async def rollback(self) -> None:
@@ -519,6 +525,7 @@ async def test_book_held_seat_async_writes_outbox_in_same_tx(
         hold_id=hid,
         fencing_token=1,
         idempotency_key="idem-async",
+        idempotency_slot_id=uuid.uuid4(),
         request_id="req-99",
     )
 

@@ -68,6 +68,8 @@ async def _finalize_commit(
     strategy_label: str = "direct",
 ) -> Booking:
     if idempotency_slot_id is not None:
+        await session.flush()
+        await session.refresh(booking)
         payload = BookingOut.model_validate(booking).model_dump(mode="json")
         await complete_idempotency_slot(
             session,
