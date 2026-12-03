@@ -45,6 +45,9 @@ class _FakeAsyncSession:
     def add(self, obj: object) -> None:
         self.added.append(obj)
 
+    async def flush(self) -> None:
+        return None
+
     async def commit(self) -> None:
         self.commit_count += 1
 

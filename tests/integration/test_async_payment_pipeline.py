@@ -44,6 +44,7 @@ async def _setup_user_event_seat(
                 total_seats=1,
             )
         )
+        await session.flush()
         session.add(
             Seat(
                 id=sid,
@@ -243,6 +244,7 @@ async def test_late_payment_after_hold_expiry_triggers_auto_refund(
                 expires_at=datetime.now(UTC) - timedelta(seconds=1),
             )
         )
+        await session.flush()
         session.add(
             Booking(
                 id=bid,
@@ -255,6 +257,7 @@ async def test_late_payment_after_hold_expiry_triggers_auto_refund(
                 amount_cents=8500,
             )
         )
+        await session.flush()
         session.add(
             Payment(
                 id=pid,
@@ -311,6 +314,7 @@ async def test_transient_errors_retry_via_ttl_and_route_to_dlq(
                 amount_cents=8500,
             )
         )
+        await session.flush()
         session.add(
             Payment(
                 id=pid,

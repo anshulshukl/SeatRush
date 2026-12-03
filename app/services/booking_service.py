@@ -127,6 +127,7 @@ async def book_seat_naive(
         idempotency_key=f"naive-{booking.id}",
     )
     session.add(booking)
+    await session.flush()
     session.add(payment)
     return await _finalize_commit(
         session,
@@ -171,6 +172,7 @@ async def book_seat_pessimistic(
         idempotency_key=idempotency_key,
     )
     session.add(booking)
+    await session.flush()
     session.add(payment)
 
     try:
@@ -240,6 +242,7 @@ async def book_seat_optimistic(
                 idempotency_key=idempotency_key,
             )
             session.add(booking)
+            await session.flush()
             session.add(payment)
             try:
                 return await _finalize_commit(
@@ -388,6 +391,7 @@ async def book_held_seat(
             headers={"request_id": request_id} if request_id else {},
         )
         session.add(booking)
+        await session.flush()
         session.add(payment)
         session.add(outbox)
         try:
@@ -418,6 +422,7 @@ async def book_held_seat(
         idempotency_key=idempotency_key,
     )
     session.add(booking)
+    await session.flush()
     session.add(payment)
 
     try:
