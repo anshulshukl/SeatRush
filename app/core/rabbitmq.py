@@ -79,4 +79,4 @@ async def setup_rabbitmq_topology(
 
 async def connect_rabbitmq(url: str) -> aio_pika.abc.AbstractRobustConnection:
     """Open a robust RabbitMQ connection with automatic reconnect."""
-    return await aio_pika.connect_robust(url)
+    return await aio_pika.connect_robust(url, timeout=15)

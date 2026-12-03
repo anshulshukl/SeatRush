@@ -48,7 +48,7 @@ jobs:
         run: |
           docker pull postgres:16-alpine
           docker pull redis:7-alpine
-          docker pull rabbitmq:3.13-management-alpine
+          docker pull rabbitmq:3.13-alpine
       - name: Run naive double-booking concurrency test
         run: pytest tests/concurrency/test_naive_double_booking.py -v --timeout=45 --timeout-method=thread
       - name: Run Postgres correctness concurrency tests (1000 vs 50)
@@ -58,7 +58,7 @@ jobs:
       - name: Run rate limit integration tests
         run: pytest tests/integration/test_rate_limit_integration.py -v --timeout=45 --timeout-method=thread
       - name: Run async payment pipeline integration tests
-        run: pytest tests/integration/test_async_payment_pipeline.py -v --timeout=60 --timeout-method=thread
+        run: pytest tests/integration/test_async_payment_pipeline.py -v --timeout=120 --timeout-method=thread
 
   smoke-load-test:
     runs-on: ubuntu-latest

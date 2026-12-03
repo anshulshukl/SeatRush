@@ -12,7 +12,11 @@ from sqlalchemy.ext.asyncio import (
 from testcontainers.community.postgres import PostgresContainer
 from testcontainers.community.redis import RedisContainer
 from testcontainers.core.container import DockerContainer
-from testcontainers.core.wait_strategies import ExecWaitStrategy
+from testcontainers.core.wait_strategies import (
+    CompositeWaitStrategy,
+    ExecWaitStrategy,
+    PortWaitStrategy,
+)
 
 from alembic import command
 from app.core.config import settings
@@ -92,15 +96,16 @@ def rabbitmq_url() -> Iterator[str]:
         return
 
     container = (
-        DockerContainer("rabbitmq:3.13-management-alpine")
+        DockerContainer("rabbitmq:3.13-alpine")
         .with_env("RABBITMQ_DEFAULT_USER", "seatrush")
         .with_env("RABBITMQ_DEFAULT_PASS", "seatrush")
         .with_exposed_ports(5672)
     )
     with container as rmq:
-        ExecWaitStrategy(["rabbitmq-diagnostics", "-q", "ping"]).with_startup_timeout(
-            60
-        ).wait_until_ready(rmq)
+        CompositeWaitStrategy(
+            ExecWaitStrategy(["rabbitmq-diagnostics", "-q", "ping"]),
+            PortWaitStrategy(5672),
+        ).with_startup_timeout(60).wait_until_ready(rmq)
         host = rmq.get_container_host_ip()
         port = rmq.get_exposed_port(5672)
         yield f"amqp://seatrush:seatrush@{host}:{port}/"
