@@ -134,7 +134,13 @@ async def test_end_to_end_idempotent_outbox_payment_and_notification(
             relayed = await relay_outbox_batch(session, topology.events_exchange)
             assert relayed == 1
 
-        msg = await topology.payment_queue.get(timeout=5)
+        msg = None
+        for _ in range(30):
+            msg = await topology.payment_queue.get(fail=False)
+            if msg is not None:
+                break
+            await asyncio.sleep(0.05)
+        assert msg is not None
         gateway = SimulatedPaymentGateway(min_delay_ms=0, max_delay_ms=0, failure_rate=0.0)
         msg_payload = json.loads(msg.body.decode("utf-8"))
         msg_id = msg.message_id or str(uuid.uuid4())
@@ -169,7 +175,13 @@ async def test_end_to_end_idempotent_outbox_payment_and_notification(
             relayed2 = await relay_outbox_batch(session, topology.events_exchange)
             assert relayed2 == 1
 
-        notif_msg = await topology.notification_queue.get(timeout=5)
+        notif_msg = None
+        for _ in range(30):
+            notif_msg = await topology.notification_queue.get(fail=False)
+            if notif_msg is not None:
+                break
+            await asyncio.sleep(0.05)
+        assert notif_msg is not None
         notif_payload = json.loads(notif_msg.body.decode("utf-8"))
         notif_headers = dict(notif_msg.headers or {})
         async with session_maker() as session:

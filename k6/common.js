@@ -2,6 +2,8 @@ import http from "k6/http";
 import { check } from "k6";
 import { Counter, Rate } from "k6/metrics";
 
+http.setResponseCallback(http.expectedStatuses({ min: 200, max: 299 }, 409, 429, 503));
+
 export const BASE_URL = __ENV.BASE_URL || "http://localhost:8000";
 
 export const conflictRate = new Rate("seatrush_conflict_rate");

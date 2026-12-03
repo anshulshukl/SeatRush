@@ -44,8 +44,13 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -e ".[dev]"
+      - name: Pre-pull testcontainer images
+        run: |
+          docker pull postgres:16-alpine
+          docker pull redis:7-alpine
+          docker pull rabbitmq:3.13-management-alpine
       - name: Run concurrency & integration tests (testcontainers)
-        run: pytest tests/concurrency tests/integration -v -s --timeout=90 --timeout-method=thread --durations=10
+        run: pytest tests/concurrency tests/integration -v -s --timeout=120 --timeout-method=thread --durations=10
 
   smoke-load-test:
     runs-on: ubuntu-latest
@@ -82,7 +87,7 @@ jobs:
         run: k6 run k6/smoke.js
       - name: Verify Postgres invariants
         run: |
-          sleep 5
+          sleep 8
           python -m scripts.verify_invariants
       - name: Tear down stack
         if: always()

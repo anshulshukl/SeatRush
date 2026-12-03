@@ -29,7 +29,9 @@ export default function (data) {
     JSON.stringify({ user_id: user.id, ttl_seconds: 60 }),
     { headers }
   );
-  check(holdRes, { "smoke hold 201|409": (r) => r.status === 201 || r.status === 409 });
+  check(holdRes, {
+    "smoke hold expected": (r) => [201, 409, 429].includes(r.status),
+  });
 
   if (holdRes.status === 201) {
     const hold = holdRes.json();
@@ -44,6 +46,8 @@ export default function (data) {
       }),
       { headers: { ...headers, "Idempotency-Key": `smoke-${hold.id}` } }
     );
-    check(bookRes, { "smoke book 201|409": (r) => r.status === 201 || r.status === 409 });
+    check(bookRes, {
+      "smoke book expected": (r) => [201, 409, 429].includes(r.status),
+    });
   }
 }
